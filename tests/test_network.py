@@ -10,6 +10,10 @@ def test_network_metrics():
     assert metrics["network_bytes_recv"] >= 0
     assert metrics["network_packets_sent"] >= 0
     assert metrics["network_packets_recv"] >= 0
+    assert "network_errors_in" in metrics
+    assert "network_errors_out" in metrics
+    assert "network_drops_in" in metrics
+    assert "network_drops_out" in metrics
 
 
 def test_network_metrics_handles_none_counters(monkeypatch):

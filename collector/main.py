@@ -2,6 +2,7 @@ import argparse
 import fcntl
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import signal
 import threading
 import time
@@ -28,6 +29,18 @@ BATCH_SIZE = 10
 DEFAULT_DB_PATH = "data/telemetry.db"
 DEFAULT_LOG_FILE = "data/collector.log"
 DEFAULT_LOG_LEVEL = "INFO"
+DEFAULT_LOG_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
+DEFAULT_LOG_BACKUP_COUNT = 5
+VALID_LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
+
+
+def _validate_int(value: Any, name: str, minimum: int) -> int:
+    """Validate that a configuration value is an integer (not bool) >= minimum."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Configuration '{name}' must be an integer, got {value!r}")
+    if value < minimum:
+        raise ValueError(f"Configuration '{name}' must be >= {minimum}, got {value}")
+    return value
 
 
 class CollectorAlreadyRunningError(RuntimeError):
@@ -44,6 +57,8 @@ def load_config(config_path: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]
         "batch_size": BATCH_SIZE,
         "log_level": DEFAULT_LOG_LEVEL,
         "log_file": DEFAULT_LOG_FILE,
+        "log_max_bytes": DEFAULT_LOG_MAX_BYTES,
+        "log_backup_count": DEFAULT_LOG_BACKUP_COUNT,
     }
 
     path = Path(config_path)
@@ -67,17 +82,37 @@ def load_config(config_path: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]
         config["database_path"] = str(
             storage.get("database_path", DEFAULT_DB_PATH)
         )
-        config["batch_size"] = int(storage.get("batch_size", BATCH_SIZE))
+        config["batch_size"] = _validate_int(
+            storage.get("batch_size", BATCH_SIZE),
+            "batch_size",
+            minimum=1,
+        )
         config["log_level"] = str(log_cfg.get("level", DEFAULT_LOG_LEVEL)).upper()
-        config["log_file"] = str(log_cfg.get("file", DEFAULT_LOG_FILE))
+        log_file_raw = log_cfg.get("file", DEFAULT_LOG_FILE)
+        if not isinstance(log_file_raw, str) or not log_file_raw.strip():
+            raise ValueError(
+                f"Configuration 'logging.file' must be a non-empty string, got {log_file_raw!r}"
+            )
+        config["log_file"] = log_file_raw
+        config["log_max_bytes"] = _validate_int(
+            log_cfg.get("max_bytes", DEFAULT_LOG_MAX_BYTES),
+            "logging.max_bytes",
+            minimum=1,
+        )
+        config["log_backup_count"] = _validate_int(
+            log_cfg.get("backup_count", DEFAULT_LOG_BACKUP_COUNT),
+            "logging.backup_count",
+            minimum=0,
+        )
 
     for key in ("system_interval", "process_interval", "thermal_interval"):
         if config[key] <= 0:
             raise ValueError(f"Configuration '{key}' must be > 0, got {config[key]}")
 
-    if config["batch_size"] < 1:
+    if config["log_level"] not in VALID_LOG_LEVELS:
         raise ValueError(
-            f"Configuration 'batch_size' must be >= 1, got {config['batch_size']}"
+            f"Configuration 'logging.level' must be one of "
+            f"{sorted(VALID_LOG_LEVELS)}, got {config['log_level']!r}"
         )
 
     return config
@@ -86,16 +121,33 @@ def load_config(config_path: str | Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]
 def configure_logging(
     log_file: str | Path = DEFAULT_LOG_FILE,
     level: str = DEFAULT_LOG_LEVEL,
+    max_bytes: int = DEFAULT_LOG_MAX_BYTES,
+    backup_count: int = DEFAULT_LOG_BACKUP_COUNT,
 ) -> None:
-    """Configure structured root logging without duplicating handlers."""
+    """Configure structured root logging with bounded file rotation and stderr.
+
+    Avoids duplicating handlers when called repeatedly.
+    """
+    level_upper = str(level).upper()
+    if level_upper not in VALID_LOG_LEVELS:
+        raise ValueError(
+            f"Log level must be one of {sorted(VALID_LOG_LEVELS)}, got {level!r}"
+        )
+    max_bytes = _validate_int(max_bytes, "max_bytes", minimum=1)
+    backup_count = _validate_int(backup_count, "backup_count", minimum=0)
+
+    log_file_str = str(log_file)
+    if not log_file_str.strip():
+        raise ValueError("log_file must be a non-empty path")
+
     root = logging.getLogger()
-    numeric_level = getattr(logging, level.upper(), logging.INFO)
+    numeric_level = getattr(logging, level_upper)
     root.setLevel(numeric_level)
 
     if root.handlers:
         return
 
-    log_path = Path(log_file)
+    log_path = Path(log_file_str)
     log_path.parent.mkdir(parents=True, exist_ok=True)
 
     formatter = logging.Formatter(
@@ -105,7 +157,12 @@ def configure_logging(
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(formatter)
 
-    file_handler = logging.FileHandler(log_path, encoding="utf-8")
+    file_handler = RotatingFileHandler(
+        log_path,
+        maxBytes=max_bytes,
+        backupCount=backup_count,
+        encoding="utf-8",
+    )
     file_handler.setFormatter(formatter)
 
     root.addHandler(stream_handler)
@@ -414,7 +471,12 @@ def main(argv: list[str] | None = None) -> int:
     db_path = args.db_path or config["database_path"]
     log_file = args.log_file or config["log_file"]
 
-    configure_logging(log_file=log_file, level=config["log_level"])
+    configure_logging(
+        log_file=log_file,
+        level=config["log_level"],
+        max_bytes=config["log_max_bytes"],
+        backup_count=config["log_backup_count"],
+    )
 
     stop_event = threading.Event()
 

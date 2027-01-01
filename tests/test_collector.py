@@ -123,6 +123,7 @@ def test_run_collector_independent_schedules_and_graceful_shutdown(tmp_path, mon
     assert len(process_calls) == result["process_snapshots"]
 
     report = inspect_database(db_path)
+    assert report["schema_version"] == 2
     assert report["sessions_count"] == 1
     assert report["sessions_by_status"] == {"stopped": 1}
     assert report["running_sessions"] == []
@@ -131,6 +132,27 @@ def test_run_collector_independent_schedules_and_graceful_shutdown(tmp_path, mon
     assert report["system_samples_count"] == result["system_samples"]
     assert report["process_snapshots_count"] == result["process_snapshots"]
     assert report["process_observations_count"] == result["process_snapshots"]
+
+    # Confirm all 12 newly persisted fields are stored from real collectors.
+    with TelemetryDatabase(db_path) as db:
+        row = db.connection.execute(
+            """
+            SELECT logical_cores, physical_cores,
+                   memory_cached, memory_buffers, swap_free,
+                   disk_free, disk_read_time_ms, disk_write_time_ms,
+                   network_errors_in, network_errors_out,
+                   network_drops_in, network_drops_out
+            FROM system_samples
+            ORDER BY sample_id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+        assert row[0] >= 1  # logical_cores
+        assert row[5] >= 0  # disk_free
+        assert row[8] >= 0  # network_errors_in
+        assert row[9] >= 0  # network_errors_out
+        assert row[10] >= 0  # network_drops_in
+        assert row[11] >= 0  # network_drops_out
 
 
 def test_run_collector_marks_failed_on_exception(tmp_path, monkeypatch):

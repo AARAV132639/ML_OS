@@ -6,9 +6,24 @@ from typing import Any, Iterable
 
 logger = logging.getLogger(__name__)
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 VALID_CLOSED_STATUSES = frozenset({"stopped", "failed", "interrupted"})
+
+V2_SYSTEM_SAMPLE_COLUMNS = (
+    ("logical_cores", "INTEGER"),
+    ("physical_cores", "INTEGER"),
+    ("memory_cached", "INTEGER"),
+    ("memory_buffers", "INTEGER"),
+    ("swap_free", "INTEGER"),
+    ("disk_free", "INTEGER"),
+    ("disk_read_time_ms", "INTEGER"),
+    ("disk_write_time_ms", "INTEGER"),
+    ("network_errors_in", "INTEGER"),
+    ("network_errors_out", "INTEGER"),
+    ("network_drops_in", "INTEGER"),
+    ("network_drops_out", "INTEGER"),
+)
 
 SYSTEM_SAMPLE_FIELDS = (
     "cpu_percent",
@@ -16,26 +31,38 @@ SYSTEM_SAMPLE_FIELDS = (
     "cpu_load_1m",
     "cpu_load_5m",
     "cpu_load_15m",
+    "logical_cores",
+    "physical_cores",
     "memory_total",
     "memory_available",
     "memory_used",
     "memory_percent",
+    "memory_cached",
+    "memory_buffers",
     "swap_total",
     "swap_used",
+    "swap_free",
     "swap_percent",
     "cpu_per_core_json",
     "thermal_json",
     "disk_total",
     "disk_used",
+    "disk_free",
     "disk_percent",
     "disk_read_bytes",
     "disk_write_bytes",
     "disk_read_count",
     "disk_write_count",
+    "disk_read_time_ms",
+    "disk_write_time_ms",
     "network_bytes_sent",
     "network_bytes_recv",
     "network_packets_sent",
     "network_packets_recv",
+    "network_errors_in",
+    "network_errors_out",
+    "network_drops_in",
+    "network_drops_out",
     "process_count",
 )
 
@@ -118,6 +145,9 @@ class TelemetryDatabase:
         if version < 1:
             self._migrate_v0_to_v1()
 
+        if version < 2:
+            self._migrate_v1_to_v2()
+
     def _migrate_v0_to_v1(self) -> None:
         """Migrate legacy process_samples into process_snapshots/observations.
 
@@ -195,13 +225,12 @@ class TelemetryDatabase:
                 )
                 migrated_observations = cursor.rowcount
 
-            self.connection.execute(f"PRAGMA user_version = {CURRENT_SCHEMA_VERSION}")
+            self.connection.execute("PRAGMA user_version = 1")
             self.connection.commit()
 
             logger.info(
-                "event=schema_migration_complete to_version=%d "
+                "event=schema_migration_complete from_version=0 to_version=1 "
                 "legacy_rows=%d migrated_snapshots=%d migrated_observations=%d",
-                CURRENT_SCHEMA_VERSION,
                 legacy_count,
                 migrated_snapshots,
                 migrated_observations,
@@ -209,6 +238,49 @@ class TelemetryDatabase:
         except Exception:
             self.connection.rollback()
             logger.exception("event=schema_migration_failed from_version=0 to_version=1")
+            raise
+
+    def _migrate_v1_to_v2(self) -> None:
+        """Add missing system_samples columns without altering historical rows.
+
+        Uses ALTER TABLE ADD COLUMN inside a single transaction so existing
+        tables, keys, indexes, and historical NULLs are preserved untouched.
+        """
+        logger.info(
+            "event=schema_migration_start from_version=1 to_version=2 db=%s",
+            self.database_path,
+        )
+
+        try:
+            self.connection.execute("BEGIN")
+
+            existing_columns = {
+                row[1]
+                for row in self.connection.execute(
+                    "PRAGMA table_info(system_samples)"
+                ).fetchall()
+            }
+
+            added_columns: list[str] = []
+            for column_name, column_type in V2_SYSTEM_SAMPLE_COLUMNS:
+                if column_name not in existing_columns:
+                    self.connection.execute(
+                        f'ALTER TABLE system_samples ADD COLUMN "{column_name}" {column_type}'
+                    )
+                    added_columns.append(column_name)
+
+            self.connection.execute("PRAGMA user_version = 2")
+            self.connection.commit()
+
+            logger.info(
+                "event=schema_migration_complete from_version=1 to_version=2 "
+                "added_columns=%d columns=%s",
+                len(added_columns),
+                added_columns,
+            )
+        except Exception:
+            self.connection.rollback()
+            logger.exception("event=schema_migration_failed from_version=1 to_version=2")
             raise
 
     def create_session(self, started_at: str, configuration: str) -> int:

@@ -10,6 +10,8 @@ def test_memory_metrics():
     assert metrics["memory_available"] >= 0
     assert metrics["memory_used"] >= 0
     assert 0 <= metrics["memory_percent"] <= 100
+    assert "memory_cached" in metrics
+    assert "memory_buffers" in metrics
 
     assert metrics["swap_total"] >= 0
     assert metrics["swap_used"] >= 0

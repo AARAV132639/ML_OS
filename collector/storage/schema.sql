@@ -19,13 +19,18 @@ CREATE TABLE IF NOT EXISTS system_samples (
     cpu_load_1m REAL,
     cpu_load_5m REAL,
     cpu_load_15m REAL,
+    logical_cores INTEGER,
+    physical_cores INTEGER,
 
     memory_total INTEGER,
     memory_available INTEGER,
     memory_used INTEGER,
     memory_percent REAL,
+    memory_cached INTEGER,
+    memory_buffers INTEGER,
     swap_total INTEGER,
     swap_used INTEGER,
+    swap_free INTEGER,
     swap_percent REAL,
 
     cpu_per_core_json TEXT,
@@ -33,16 +38,23 @@ CREATE TABLE IF NOT EXISTS system_samples (
 
     disk_total INTEGER,
     disk_used INTEGER,
+    disk_free INTEGER,
     disk_percent REAL,
     disk_read_bytes INTEGER,
     disk_write_bytes INTEGER,
     disk_read_count INTEGER,
     disk_write_count INTEGER,
+    disk_read_time_ms INTEGER,
+    disk_write_time_ms INTEGER,
 
     network_bytes_sent INTEGER,
     network_bytes_recv INTEGER,
     network_packets_sent INTEGER,
     network_packets_recv INTEGER,
+    network_errors_in INTEGER,
+    network_errors_out INTEGER,
+    network_drops_in INTEGER,
+    network_drops_out INTEGER,
 
     process_count INTEGER,
 

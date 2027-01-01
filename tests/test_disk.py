@@ -17,6 +17,9 @@ def test_disk_metrics():
     if metrics["disk_write_bytes"] is not None:
         assert metrics["disk_write_bytes"] >= 0
 
+    assert "disk_read_time_ms" in metrics
+    assert "disk_write_time_ms" in metrics
+
 
 def test_disk_metrics_handles_unavailable_counters(monkeypatch):
     monkeypatch.setattr(psutil, "disk_io_counters", lambda: None)

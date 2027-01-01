@@ -8,6 +8,7 @@ def test_cpu_metrics():
 
     assert 0 <= metrics["cpu_percent"] <= 100
     assert metrics["logical_cores"] >= 1
+    assert "physical_cores" in metrics
     assert len(metrics["per_core_percent"]) >= 1
     if metrics["load_1m"] is not None:
         assert metrics["load_1m"] >= 0
