@@ -1,4 +1,3 @@
-
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS collector_sessions (
@@ -51,6 +50,9 @@ CREATE TABLE IF NOT EXISTS system_samples (
         REFERENCES collector_sessions(session_id)
 );
 
+-- Legacy table retained for zero-loss preservation of pre-v1 historical records.
+-- New process observations are stored independently in process_snapshots and
+-- process_observations.
 CREATE TABLE IF NOT EXISTS process_samples (
     process_sample_id INTEGER PRIMARY KEY AUTOINCREMENT,
     sample_id INTEGER NOT NULL,
@@ -70,6 +72,42 @@ CREATE TABLE IF NOT EXISTS process_samples (
         ON DELETE CASCADE
 );
 
+-- Schema v1: independent process snapshots associated with a session.
+CREATE TABLE IF NOT EXISTS process_snapshots (
+    snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id INTEGER NOT NULL,
+    timestamp_utc TEXT NOT NULL,
+    monotonic_ns INTEGER NOT NULL,
+    process_count INTEGER NOT NULL,
+    legacy_sample_id INTEGER UNIQUE,
+
+    FOREIGN KEY (session_id)
+        REFERENCES collector_sessions(session_id),
+    FOREIGN KEY (legacy_sample_id)
+        REFERENCES system_samples(sample_id)
+);
+
+CREATE TABLE IF NOT EXISTS process_observations (
+    observation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    snapshot_id INTEGER NOT NULL,
+
+    pid INTEGER NOT NULL,
+    process_name TEXT,
+    process_start_time REAL,
+
+    cpu_percent REAL,
+    memory_rss INTEGER,
+    memory_vms INTEGER,
+    num_threads INTEGER,
+    status TEXT,
+
+    UNIQUE (snapshot_id, pid, process_start_time),
+
+    FOREIGN KEY (snapshot_id)
+        REFERENCES process_snapshots(snapshot_id)
+        ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_system_timestamp
 ON system_samples(timestamp_utc);
 
@@ -81,3 +119,15 @@ ON process_samples(sample_id);
 
 CREATE INDEX IF NOT EXISTS idx_process_identity
 ON process_samples(pid, process_start_time);
+
+CREATE INDEX IF NOT EXISTS idx_process_snapshot_session
+ON process_snapshots(session_id);
+
+CREATE INDEX IF NOT EXISTS idx_process_snapshot_timestamp
+ON process_snapshots(timestamp_utc);
+
+CREATE INDEX IF NOT EXISTS idx_process_obs_snapshot
+ON process_observations(snapshot_id);
+
+CREATE INDEX IF NOT EXISTS idx_process_obs_identity
+ON process_observations(pid, process_start_time);

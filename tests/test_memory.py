@@ -1,23 +1,32 @@
 import psutil
-from typing import Any
+
+from collector.metrics.memory import collect_memory_metrics
 
 
-def collect_memory_metrics() -> dict[str, Any]:
-    """Collect RAM and swap utilization metrics."""
+def test_memory_metrics():
+    metrics = collect_memory_metrics()
 
-    memory = psutil.virtual_memory()
-    swap = psutil.swap_memory()
+    assert metrics["memory_total"] > 0
+    assert metrics["memory_available"] >= 0
+    assert metrics["memory_used"] >= 0
+    assert 0 <= metrics["memory_percent"] <= 100
 
-    return {
-        "memory_total": memory.total,
-        "memory_available": memory.available,
-        "memory_used": memory.used,
-        "memory_percent": memory.percent,
-        "memory_cached": getattr(memory, "cached", None),
-        "memory_buffers": getattr(memory, "buffers", None),
+    assert metrics["swap_total"] >= 0
+    assert metrics["swap_used"] >= 0
+    assert metrics["swap_free"] >= 0
+    assert 0 <= metrics["swap_percent"] <= 100
 
-        "swap_total": swap.total,
-        "swap_used": swap.used,
-        "swap_free": swap.free,
-        "swap_percent": swap.percent
-    }
+
+def test_memory_metrics_handles_swap_failure(monkeypatch):
+    def _raise_os_error():
+        raise OSError("swap unavailable")
+
+    monkeypatch.setattr(psutil, "swap_memory", _raise_os_error)
+
+    metrics = collect_memory_metrics()
+
+    assert metrics["memory_total"] > 0
+    assert metrics["swap_total"] is None
+    assert metrics["swap_used"] is None
+    assert metrics["swap_free"] is None
+    assert metrics["swap_percent"] is None
