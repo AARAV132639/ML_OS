@@ -1,0 +1,15 @@
+{
+    "collection": {
+        "system_interval_seconds": 2,
+        "process_interval_seconds": 5,
+        "thermal_interval_seconds": 10
+    },
+    "storage": {
+        "database_path": "data/telemetry.db",
+        "batch_size": 10
+    },
+    "logging": {
+        "level": "INFO",
+        "file": "data/collector.log"
+    }
+}
