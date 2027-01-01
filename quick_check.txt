@@ -1,0 +1,50 @@
+-Check systemd service status
+
+systemctl --user status ml-os-collector.service 
+
+Expected:
+- Active: active (running)
+- Service enabled.
+- A running Python process.
+- No repeated restart failures.
+
+-----
+
+. Check lingering
+
+loginctl show-user "$USER" -p Linger
+
+Linger=yes
+
+----
+
+Inspect
+
+journalctl --user -u ml-os-collector.service -b -n 100 --no-pager
+
+Look for:
+- Collector startup.
+- New session ID.
+- Successful database initialization.
+- No schema migration errors.
+- No lock conflicts.
+- Successful batch commits.
+
+----
+
+Verify database records
+
+.venv/bin/python -m scripts.verify_telemetry --db data/telemetry.db
+
+Check that:
+- A new session was created after reboot.
+- Its status is running.
+- New system samples are appearing.
+- Process snapshots are being recorded.
+- No duplicate observations or foreign-key violations exist.
+
+----
+
+Check logs
+
+tail -n 30 data/collector.log
