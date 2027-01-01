@@ -2,6 +2,11 @@
 
 This document is the single authoritative handover and context-recovery reference for **ML-OS**. It distinguishes **verified, implemented functionality** from **planned future research**.
 
+> **Documentation index:**
+> - `README.md` — Concise overview and entry point.
+> - `docs/PROJECT_CONTEXT.md` *(this file)* — Architecture, schema, research context, status, and roadmap.
+> - `docs/COMMAND_REFERENCE.md` — Complete terminal command handbook for operations, SQLite queries, backups, testing, and troubleshooting.
+
 Last updated after **Phase 1.11** (complete telemetry persistence, schema v2 migration, and Telemetry Persistence Matrix).
 
 ---

@@ -57,6 +57,7 @@ loginctl show-user "$USER" -p Linger
 
 ## Documentation Index
 
-- **[docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md)** — Complete technical reference, research principles, architecture, repository map, database schema & migration, scheduler/reliability design, systemd & logging details, operational commands, current status, roadmap, limitations, and context-recovery guide.
+- **[docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md)** — Complete technical reference, research principles, architecture, repository map, database schema & migration history, Telemetry Persistence Matrix, scheduler/reliability design, systemd & logging details, current status, roadmap, limitations, and context-recovery guide.
+- **[docs/COMMAND_REFERENCE.md](docs/COMMAND_REFERENCE.md)** — Terminal command handbook for daily operations, Git, collector CLI, systemd management, logs/rotation, testing, SQLite queries, verification, backups/recovery, migrations, and troubleshooting.
 - **[config/collector.json](config/collector.json)** — Collection intervals, database path, batch size, and rotating log settings.
 - **[collector/storage/schema.sql](collector/storage/schema.sql)** — Authoritative SQLite schema definition.
